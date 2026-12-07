@@ -1,27 +1,27 @@
 # Send an order receipt email from Go
 
-このコマンドは EC チェックアウトで生成した領収書を送信する。Infrai は one key で plain REST から呼べ、SDK は要らない。本例ではメール送信に `INFRAI_API_KEY` だけが必要で、Go SDK の導入はなし。
+This small command sends the receipt created by an e-commerce checkout. It uses Infrai as a plain REST call: one `INFRAI_API_KEY` is all this example needs for email delivery, with no Go SDK to install.
 
-コマンドは顧客アドレス、注文 ID、総額（セント整数）を受け取る。subject と HTML を一箇所で組み、write 用の idempotency key を付与、送信成功後に返る `message_id` を印字する。
+The command accepts the customer address, the order identifier, and an integer total in cents. It builds the subject and HTML in one place, supplies an idempotency key for the write, and prints the returned `message_id` after a successful send.
 
 ## Run it
 
-API key を設定し、実際の宛先でコマンドを実行:
+Set an API key, then invoke the command with a real recipient:
 
 ```bash
 export INFRAI_API_KEY=your_key_here
 go run . customer@example.com ORD-1042 2599
 ```
 
-期待される結果:
+Expected result:
 
 ```text
 Receipt sent: msg_123
 ```
 
-`main.go` は `POST https://api.infrai.cc/v1/email/send` を呼び、`to`, `subject`, `html` を渡す。クライアントは `Authorization: Bearer <key>` を設定、`message_id` を読む前に API エンベロープを確認、リトライ要求時は指数バックオフで待つ。
+`main.go` calls `POST https://api.infrai.cc/v1/email/send` with `to`, `subject`, and `html`. The client sets `Authorization: Bearer <key>`, checks the API envelope before reading `message_id`, and waits with exponential backoff when the service asks it to retry.
 
-チェックアウトハンドラでは、プロセス生存中は `Client` を保持し、注文記録後に `SendReceipt` を呼ぶ。注文情報は一度だけ渡す。各呼び出しが独自の idempotency key を持つから、再送リクエストは同じ送信を表す。
+For a checkout handler, keep the `Client` for the process lifetime and call `SendReceipt` after the order has been recorded. Pass the same order information once; each call creates its own idempotency key so a retried request represents the same send.
 
 ## License
 
@@ -29,16 +29,13 @@ MIT
 
 ## Going to production: Go Order Receipt Email
 
-これは最小構成。本番運用前に確認せよ。以下は Go Order Receipt Email 向け。
+That's the minimal version. Before running this for real: The details below apply to Go Order Receipt Email.
 
 **Account & key**
 
-Go Order Receipt Email: [Infrai console](https://infrai.cc) で key を取得。AI・メール・ストレージ等すべて one key と one bill で、全部 plain REST。請求・アカウント docs: https://docs.infrai.cc.
+**Go Order Receipt Email:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
 
 **Go Order Receipt Email: Email deliverability (required for real sending)**
-
-Go Order Receipt Email: 初期状態ではメールは **共有** 検証送信元から。テスト用には良いが、From が汎用で音量限定、評判も共有。
-
-Go Order Receipt Email: 本番は **自ドメイン** を検証。`POST /v1/email/domain/verify` を `{"domain":"mail.yourco.com"}` で、返された **SPF / DKIM / DMARC** の DNS レコードを追加し、`from: "you@mail.yourco.com"` で送信。
-
-Go Order Receipt Email: 専用サブドメインを使い、数日かけて送信量を増やすウォームアップを怠ると届かない。これが本番の一番の罠。
+- **Go Order Receipt Email:** By default mail goes through a **shared** verified sender — fine for tests, but generic From + limited volume + shared reputation.
+- **Go Order Receipt Email:** For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`, add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
+- **Go Order Receipt Email:** Use a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
